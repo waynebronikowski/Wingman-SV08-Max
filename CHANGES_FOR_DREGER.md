@@ -1,14 +1,29 @@
 # Wingman-SV08-Max — Modifications, Errors & Field Notes for Brian Dreger
 
-Complete engineering log of every error encountered, its verified root cause, the exact code/config change made, and the rationale behind each change while porting and live-testing **`Wingman-SV08-Max` (`0.9.0-mainline`)** on **Mainline Klipper `v0.14.0-20-g57330fa0a`** with **OrcaSlicer** on Sovol SV08 Max (`M01`, hybrid SV08 Zero ceramic toolhead + Max dual part-cooling fan).
+Complete engineering log of every error encountered, whether it affects **Sovol 2.1.9, Mainline Klipper `v0.14.0`, or Both**, its verified root cause, the exact code/config change made, and the rationale behind each change.
+
+Tested on Sovol SV08 Max (`M01`, hybrid SV08 Zero ceramic toolhead + Max dual part-cooling fan, **Mainline Klipper `v0.14.0-20-g57330fa0a`**, **OrcaSlicer**).
 
 Repository branch: `https://github.com/waynebronikowski/Wingman-SV08-Max/tree/mainline-klipper`
+
+---
+
+## Quick-Scan Summary of Errors & Scope
+
+| # | Error | Applies To | Root Cause | Fix |
+|---|---|---|---|---|
+| **1** | `OLD MACRO FILE` on `0.9.0-mainline` | **Both** *(triggered by fork suffix; upstream regex affects any semver suffix)* | `$` anchor in `_old_macros()` regex rejects `-suffix` tags | Allow optional `-[a-zA-Z0-9._-]+` suffix in `_old_macros()` |
+| **2** | `Toolhead_Temp` missing `max_temp` | **Mainline / Manual installs only** *(Ground Crew adds it on Sovol 2.1.9)* | Stock `[temperature_sensor Toolhead_Temp]` omits `min_temp`/`max_temp` | Add `min_temp: 0` & `max_temp: 100` in `printer.cfg` |
+| **3** | `NOZZLE_GROWTH_CALIBRATE` aborted at `252.0 °C` | **Both (Sovol 2.1.9 & Mainline Klipper)** | `_growth_heat_to()` exits on first sample within `±1 °C` before PID step overshoot settles | Wait 5 consecutive seconds within `±1.0 °C` before starting `_growth_hold()` |
+| **4** | `Communication timeout during homing` | **Mainline Klipper only** *(specifically DKEU `i2c_software` workaround)* | Software bit-banged I2C @ 400 Hz pegs `extra_mcu` (`STM32F103`) at ~93% CPU | Switch `[probe_eddy_current eddy]` back to hardware `i2c_bus: i2c2` |
+| **5** | Soak stopped: `out of range at Z1.5?` | **Both** *(more likely on Mainline due to stricter calibration noise cutoff)* | Coil drift (`+0.79 mm` at 60 °C) crossed truncated `2.66 mm` calibration ceiling | Lower `soak_z: 1.5 -> 1.0` (+0.50 mm headroom) + recalibrate on clean hardware `i2c2` |
 
 ---
 
 ## 1. Errors Encountered, Root Causes & Fixes (Chronological)
 
 ### Error 1 — Startup Rejected `0.9.0-mainline` Macro Version
+- **Applies to:** **Both (Sovol 2.1.9 & Mainline Klipper)** — triggered here because this fork uses a `-mainline` semver suffix, but the exact same regex in upstream `sv08max_print.py` would reject *any* suffixed release tag (e.g. `0.9.1-rc1`, `0.9.0-beta`) on Sovol 2.1.9 too.
 - **Exact error received:**
   ```text
   OLD MACRO FILE: the macros loaded are 0.9.0-mainline, from before the files were renamed, and do not work with sv08max_print 0.9.0-mainline.
@@ -20,24 +35,26 @@ Repository branch: `https://github.com/waynebronikowski/Wingman-SV08-Max/tree/ma
 ---
 
 ### Error 2 — `Toolhead_Temp` Preflight Warning on Mainline `printer.cfg`
+- **Applies to:** **Mainline Klipper / Manual installs only** — would **not** trigger on Sovol 2.1.9 installed via Ground Crew (Ground Crew injects `min_temp: 0` / `max_temp: 100` automatically), but triggers on any manual or Mainline install using Sovol's stock `[temperature_sensor Toolhead_Temp]` block.
 - **Exact error/warning received in `SVMAX_SETTINGS`:**
   ```text
   toolhead board (temperature_sensor Toolhead_Temp): NO VALID READING: [temperature_sensor Toolhead_Temp] has no usable max_temp: add min_temp: 0 and max_temp: 100 to it in printer.cfg
   ```
-- **Root cause:** Sovol's stock/Mainline `[temperature_sensor Toolhead_Temp]` block omitted explicit `min_temp` and `max_temp` keys, which Wingman's `_toolhead_limit()` requires to calculate its `95 °C` warn / `96 °C` chamber-off margins.
+- **Root cause:** Sovol's stock `[temperature_sensor Toolhead_Temp]` block omits explicit `min_temp` and `max_temp` keys, which Wingman's `_toolhead_limit()` requires to calculate its `95 °C` warn / `96 °C` chamber-off margins.
 - **Change made:** Added `min_temp: 0` and `max_temp: 100` to `[temperature_sensor Toolhead_Temp]` in `printer.cfg`.
 - **Why:** Enables Wingman's toolhead board thermal protection cleanly without lowering or disabling any safety checks (`shutdown 100 °C / warning 95 °C / chamber heat-off 96 °C`).
 
 ---
 
-### Error 3 — `NOZZLE_GROWTH_CALIBRATE` Aborted on 250 °C Ramp Overshoot (Upstream Relevant!)
+### Error 3 — `NOZZLE_GROWTH_CALIBRATE` Aborted on 250 °C Ramp Overshoot
+- **Applies to:** **Both (Sovol 2.1.9 & Mainline Klipper)** — this is pure Wingman Python logic in `_growth_heat_to()`, independent of Klipper version. It would trigger identically on **Sovol 2.1.9** on any low-thermal-mass / fast-ramping hotend (such as an SV08 Zero ceramic head, high-wattage aftermarket heater, or lively PID tune) jumping from `130 °C` to `250 °C`.
 - **Exact error received (twice — both before and after 250 °C PID tuning):**
   ```text
   Holding 250 C for 60 s
   Nozzle at 252.2 C during the hold (wanted 250 +-2 C). Nothing saved.
   ```
   *(and after PID tuning at 250 °C: `Nozzle at 252.0 C during the hold (wanted 250 +-2 C). Nothing saved.`)*
-- **Root cause:** On a low-thermal-mass ceramic hotend (SV08 Zero head, ramping at `+2.5 to +3.0 °C/s` during the `130 °C -> 250 °C` jump), `_growth_heat_to()` in `source/sv08max_print.py` (line 4247) exited the *instant* a single temperature sample crossed `249.0 °C` (`if abs(cur - temp) <= 1.: break`). Because the hotend was still rising fast at `249.6 °C`, its normal ~3-second PID step overshoot peaked briefly at `252.0–252.3 °C` right after `_growth_hold()` began enforcing `GROWTH_TEMP_BAND = ±2.0 °C`.
+- **Root cause:** On a lightweight ceramic hotend ramping at `+2.5 to +3.0 °C/s` during the `130 °C -> 250 °C` step, `_growth_heat_to()` in `source/sv08max_print.py` (line 4247) exited the *instant* a single sample crossed `249.0 °C` (`if abs(cur - temp) <= 1.: break`). Because the heater still had upward momentum at `249.6 °C`, its normal ~3-second PID step overshoot peaked briefly at `252.0–252.3 °C` right after `_growth_hold()` began enforcing `GROWTH_TEMP_BAND = ±2.0 °C`.
 - **Change made (`source/sv08max_print.py`, commit `6d3e8b5`):** Updated `_growth_heat_to()` to require the extruder temperature to remain within `±1.0 °C` of target for **5 continuous seconds** (`settled_since`) before returning to start `_growth_hold()`.
 - **Why:** Preserves every existing safety check (`GROWTH_HEAT_TIMEOUT`, manual target-change abort, shutdown check, and the strict `±2.0 °C` hold/touch band) while letting normal PID step overshoot finish before the 60-second thermal-soak hold begins — which also produces a cleaner, more settled 60 s measurement window.
 - **Verified result:** Immediately passed **all 4 sets on Try 1 of 11** with sub-10 µm spreads (`0.0075`, `0.0089`, `0.0075`, `0.0045 mm`) and approved **`0.0881 mm / 100 °C`** (Pair 1 `0.0747` vs Pair 2 `0.0881`, diff `0.0134` ≤ `0.015`).
@@ -45,18 +62,20 @@ Repository branch: `https://github.com/waynebronikowski/Wingman-SV08-Max/tree/ma
 ---
 
 ### Error 4 — `Communication timeout during homing` on First `START_PRINT`
+- **Applies to:** **Mainline Klipper only** (specifically Mainline setups using DKEU's bit-banged software-I2C workaround) — would **not** trigger on stock Sovol 2.1.9 because Sovol's config uses hardware `i2c_bus: i2c2`.
 - **Exact error received:**
   ```text
   !! Error during homing probe: Communication timeout during homing
   !! Print start stopped: Error during homing probe: Communication timeout during homing. Bed, hotend and chamber heat are off. Z is no longer trusted: home (G28) before moving the toolhead.
   ```
-- **Root cause:** `klippy.log` `Stats` proved the CAN bus itself had **zero errors** (`canstat_extra_mcu: rx_error=0 tx_error=0 tx_retries=0`, `bytes_retransmit=0`), **but `extra_mcu` (`STM32F103` @ 72 MHz) was CPU-pegged at ~93%+ (`mcu_awake=0.934`, `mcu_task_avg=916 µs`)** whenever `LDC1612` streamed at 400 Hz over **bit-banged software I2C** (`i2c_software_scl_pin: extra_mcu:PB10`, `i2c_software_sda_pin: extra_mcu:PB11`, inherited from DKEU's Mainline guide). That starved `extra_mcu`'s `trsync` homing heartbeat (`~25 ms` timeout).
+- **Root cause:** `klippy.log` `Stats` proved the CAN bus itself had **zero errors** (`canstat_extra_mcu: rx_error=0 tx_error=0 tx_retries=0`, `bytes_retransmit=0`), **but `extra_mcu` (`STM32F103` @ 72 MHz) was CPU-pegged at ~93%+ (`mcu_awake=0.934`, `mcu_task_avg=916 µs`)** whenever `LDC1612` streamed at 400 Hz over **bit-banged software I2C** (`i2c_software_scl_pin: extra_mcu:PB10`, `i2c_software_sda_pin: extra_mcu:PB11`). That starved `extra_mcu`'s `trsync` homing heartbeat (`~25 ms` timeout).
 - **Change made:** Switched `[probe_eddy_current eddy]` in M01's `printer.cfg` from software I2C to `extra_mcu`'s native hardware I2C peripheral (`i2c_bus: i2c2`, same `PB10`/`PB11` pins).
-- **Why:** Hardware `i2c2` offloads I2C clocking from the STM32F103 CPU, dropping `extra_mcu` load from ~93% down to ~5–10% so `trsync` homing responses never time out (and lowers Eddy polling jitter). *(Note: Wingman's abort safety sequence worked flawlessly here — turned all heaters off and set `park_blocked` so Z couldn't move blindly.)*
+- **Why:** Hardware `i2c2` offloads I2C clocking from the STM32F103 CPU, dropping `extra_mcu` load from ~93% down to ~5–10% so `trsync` homing responses never time out and reducing Eddy polling jitter. *(Note: Wingman's abort safety sequence worked flawlessly here — turned all heaters off and set `park_blocked` so Z couldn't move blindly.)*
 
 ---
 
 ### Error 5 — Adaptive Heat Soak Stopped at Minute 20.2 (`out of range at Z1.5?`)
+- **Applies to:** **Both (Sovol 2.1.9 & Mainline Klipper)** — can happen on *either* Klipper whenever an Eddy coil's calibration table has a low upper ceiling (or high warm-up drift pushes the reading past the end of `calibrate`), though it is **more likely on Mainline Klipper `v0.14.0`** because Mainline's stricter `validate_calibration_data()` MAD noise filter truncates the calibration curve early when noise is elevated (e.g., from software I2C or low `reg_drive_current`).
 - **Exact error received:**
   ```text
   // Heat soak 19 min: Z drift +19 nm/s, moved +787 um
@@ -64,7 +83,7 @@ Repository branch: `https://github.com/waynebronikowski/Wingman-SV08-Max/tree/ma
   !! Print start stopped: Heat soak stopped after 20.2 min: no eddy readings for 10 s (out of range at Z1.5?). Bed, hotend and chamber heat are off.
   ```
 - **Root cause:** Verified in `sv08max_session_20270101_112400.csv` and `printer.cfg`:
-  1. During initial calibration under noisy software I2C + `reg_drive_current = 13`, Klipper trimmed M01's `calibrate` table at `3.09 mm`, which later shifted down `-0.43 mm` so the table's valid ceiling was **`2.660 mm`** (not `4.05 mm`).
+  1. During initial calibration under noisy software I2C + `reg_drive_current = 13`, Mainline Klipper trimmed M01's `calibrate` table at `3.09 mm`, which later shifted down `-0.43 mm` so the table's valid ceiling was **`2.660 mm`** (not `4.05 mm`).
   2. Parked at `soak_z: 1.5`, the Eddy probe drifted **`+0.790 mm`** during the cold-to-60 °C soak (`1.867 mm -> 2.656 mm`) and crossed **`2.660 mm`**, causing Klipper's `apply_calibration()` to return `OUT_OF_RANGE` (`999.9`) for 10 seconds straight.
   3. At `board = 60.2 °C`, `reg_drive_current = 13` also began logging `eddy: Amplitude Low/High warning (1)`.
 - **Change made:** Lowered `soak_z: 1.5` -> **`soak_z: 1.0`** in `SV08Max_Print_Mainline.cfg` (within Wingman's documented `1–10 mm` range), and queued a fresh Eddy height-curve calibration under hardware `i2c2` so the table spans the full `0–4.0 mm` range.
@@ -74,12 +93,14 @@ Repository branch: `https://github.com/waynebronikowski/Wingman-SV08-Max/tree/ma
 
 ## 2. Mainline Klipper `v0.14.0` Port Changes (`0.9.0-mainline`)
 
+*All items in Section 2 are **Mainline Klipper specific** (written to be backwards-compatible so Sovol 2.1.9 behavior remains intact).*
+
 **Architecture summary:**
 - **Zero changes to Klipper core files.**
 - **`source/sv08max_chamber.py` required ZERO modifications** (100% Mainline-compatible out of the box).
 - Mainline `v0.14.0` `probe_eddy_current.py` already matches Wingman's core APIs (`probe.add_client(cb)` 3-tuple stream, `probe.start_probe_session(cmd)` `METHOD=scan` for `PRIME_BLOB`, `bed_mesh.py` `MoveSplitter.split_delta_z` for `mesh_follow_step: 0.005`, and native `EddyTap` `METHOD=tap` + `TapBestFit`).
 
-### Surgical Changes in `source/sv08max_print.py` (Backwards-Compatible with Sovol 2.1.9)
+### Surgical Changes in `source/sv08max_print.py`
 1. **`VERSION` & `FOLLOW_FILES`:** Tagged `0.9.0-mainline` and whitelisted Mainline `v0.14.0-20-g57330fa0a` `bed_mesh.py` SHA-256 (`8fd78574bf991035086a36f17c22886bff09c45a525ce4fe359db6f7c044ea60`). **Why:** Unlocks `mesh_follow_step: 0.005` on verified Mainline `bed_mesh.py` (confirmed active at startup).
 2. **Mainline `EddyTap` helpers (`_has_mainline_tap`, `_has_contact_probe`, `_probe_is_calibrated`, `_tap_once`):** Wrap `eddy.eddy_tap_session` (`METHOD=tap`, `SAMPLES=1`, `SAMPLE_RETRACT_DIST=...`) and check `eddy.calibration.cal_freqs` when `probe.get_status()` omits `is_calibrated`. **Why:** Mainline `PrinterEddyProbe` has no `run_contact_probe()` or `is_calibrated` status key; this cleanly abstracts both Sovol 2.1.9 and Mainline `v0.14.0`.
 3. **Touch-off without `[z_offset_calibration]` (`touch_xy`, `_mainline_touch_off`):** Added `touch_xy: 250, 251` config fallback and native 2–3 tap `_mainline_touch_off()` at the rotated spot within `touch_spot_radius`. **Why:** Mainline has no Sovol `Z_OFFSET_CALIBRATION` module; this preserves PEI wear rotation and `self.touch_spot` tracking natively.
@@ -94,7 +115,7 @@ Repository branch: `https://github.com/waynebronikowski/Wingman-SV08-Max/tree/ma
 
 ---
 
-## 3. OrcaSlicer Validation Note
+## 3. OrcaSlicer Validation Note *(Applies to Both Sovol 2.1.9 & Mainline Klipper)*
 
 - **Guide §6.5 OrcaSlicer 4-line Start G-code verified working:**
   `START_PRINT BED_TEMP=[bed_temperature_initial_layer_single] EXTRUDER_TEMP=[nozzle_temperature_initial_layer] CHAMBER_TEMP=[chamber_temperature] X0={first_layer_print_min[0]} Y0={first_layer_print_min[1]} X1={first_layer_print_max[0]} Y1={first_layer_print_max[1]}` expanded cleanly to real coordinates and passed all pre-flight checks (`bed 60 C, hotend 220 C, chamber off, soak on with touch check, first layer X9-111 Y9-111`).
