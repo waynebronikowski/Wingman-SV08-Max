@@ -4234,6 +4234,7 @@ class SV08Print:
         pheaters = self.printer.lookup_object('heaters')
         pheaters.set_temperature(ext, temp, wait=False)
         now = start = self.reactor.monotonic()
+        settled_since = None
         while True:
             if self.printer.is_shutdown():
                 raise gcmd.error("Klipper shut down while heating. Nothing "
@@ -4243,7 +4244,12 @@ class SV08Print:
                 raise gcmd.error("Nozzle target changed to %.0f C while "
                                  "heating. Nothing saved." % (target,))
             if abs(cur - temp) <= 1.:
-                break
+                if settled_since is None:
+                    settled_since = now
+                elif now - settled_since >= 5.:
+                    break
+            else:
+                settled_since = None
             if now - start > GROWTH_HEAT_TIMEOUT:
                 raise gcmd.error("Nozzle did not reach %.0f C within %.0f s. "
                                  "Nothing saved." % (temp, GROWTH_HEAT_TIMEOUT))
