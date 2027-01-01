@@ -122,4 +122,26 @@ Repository branch: `https://github.com/waynebronikowski/Wingman-SV08-Max/tree/ma
 
 ---
 
+## 4. Companion DEX3D User Macros Kept Alongside Wingman (`My_Macros.cfg`)
+
+Shared across both `WINGMAN_ON` and `WINGMAN_OFF` modes (and standardized across our 3-printer SV08 Max fleet):
+
+### A. `STEPPED_HEAT_SOAK` (`+1 °C` every `30 s`, zero-motion, Mainsail popup menu)
+- **What it does:** Opens a Mainsail prompt (`TPU 50 °C`, `PLA 60 °C`, `PETG 80 °C`, `ABS/ASA 100 °C`, `Cooldown`, `Cancel`) and ramps the 500×500 mm bed slowly from live temperature in **`+1 °C` steps every `30 s`** (`2.0 °C/min`), keeping hotend & fans off, throttling console output to every `5 °C`, then holding 10 minutes at target and reporting `HEATSOAK COMPLETE`.
+- **Why we added it & why it is designed this way:**
+  1. **Renamed from `HEAT_SOAK` → `STEPPED_HEAT_SOAK`:** Prevents macro name collision with Wingman's adaptive `HEAT_SOAK`, letting both coexist cleanly (and keeping button names consistent across all 3 SV08 Maxes).
+  2. **100% zero-motion (no `G28` / centering):** We often place a spool of filament directly on the 500 mm bed to dry it while heat-soaking — homing or moving to `Z50` would collide with a spool on the plate.
+  3. **Gentle thermal ramp (`+1 °C / 30 s`):** Eliminates center-to-edge thermal shock on the 500 mm aluminum bed, avoids PID sawtooth spikes on the AC SSR, stays well under Klipper's `5 °C` `[verify_heater]` hysteresis, and pre-expands the bed before pressing Print (so Wingman's adaptive soak afterwards finishes faster).
+  4. **Safe cancellation hook:** `SV08Max_Print_Mainline.cfg`'s `START_PRINT` automatically stops `[delayed_gcode _HEAT_SOAK_RAMP]` before calling `_SVMAX_PRINT_START` so a running stepped soak never fights Wingman's print start.
+
+### B. `COOLDOWN`
+- **What it does:** Immediately cancels any active `_HEAT_SOAK_RAMP` timer, turns off all heaters (`TURN_OFF_HEATERS`), turns off part cooling fans (`M107`), and updates display status.
+- **Why:** Single-click safe abort/cooldown button accessible from both the Mainsail dashboard and the `STEPPED_HEAT_SOAK` popup footer without risking a delayed ramp timer turning the bed back on later.
+
+### C. `PRESENT_TOOLHEAD` (`X251 Y24 Z200`)
+- **What it does:** Blocks itself while printing, homes if needed, lifts Z first if below 200 mm, and parks the toolhead front-center at `X251 Y24 Z200` for easy nozzle cleaning / maintenance.
+- **Why:** Convenient standalone replacement for DKEU's maintenance park macro without needing DKEU installed, with a higher `Z=200 mm` working clearance.
+
+---
+
 *(Updated live as M01 completes full end-to-end PLA & ABS/ASA test prints.)*
