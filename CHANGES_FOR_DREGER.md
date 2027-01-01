@@ -119,10 +119,17 @@ Repository branch: `https://github.com/waynebronikowski/Wingman-SV08-Max/tree/ma
 
 ---
 
-## 3. OrcaSlicer Validation Note *(Applies to Both Sovol 2.1.9 & Mainline Klipper)*
+## 3. OrcaSlicer & First End-to-End Mainline Print Validation *(Applies to Both Sovol 2.1.9 & Mainline Klipper)*
 
-- **Guide §6.5 OrcaSlicer 4-line Start G-code verified working:**
-  `START_PRINT BED_TEMP=[bed_temperature_initial_layer_single] EXTRUDER_TEMP=[nozzle_temperature_initial_layer] CHAMBER_TEMP=[chamber_temperature] X0={first_layer_print_min[0]} Y0={first_layer_print_min[1]} X1={first_layer_print_max[0]} Y1={first_layer_print_max[1]}` expanded cleanly to real coordinates and passed all pre-flight checks (`bed 60 C, hotend 220 C, chamber off, soak on with touch check, first layer X9-111 Y9-111`).
+- **Guide §6.5 OrcaSlicer 4-line Start G-code verified working end-to-end:**
+  `START_PRINT BED_TEMP=[bed_temperature_initial_layer_single] EXTRUDER_TEMP=[nozzle_temperature_initial_layer] CHAMBER_TEMP=[chamber_temperature] X0={first_layer_print_min[0]} Y0={first_layer_print_min[1]} X1={first_layer_print_max[0]} Y1={first_layer_print_max[1]}` expanded cleanly to real coordinates (`bed 60 C, hotend 220 C, chamber off, soak on with touch check, first layer X9-111 Y9-111`).
+- **First full Mainline `v0.14.0` + OrcaSlicer PLA print completed cleanly (`Finish Print!`, zero errors, zero babystepping):**
+  - **Adaptive soak (at `Z1.0`):** settled to `-17 nm/s` (`+529 µm` total movement).
+  - **Touch Check (Mainline `EddyTap`):** Set 1 `-0.1394 mm` (`11 µm` spread), Set 2 `-0.1483 mm` (`14 µm` spread) → **`+9 µm` in 5.0 min** (limit `15 µm`) — passed on first pair!
+  - **Touch-Off (Mainline `EddyTap`):** rotated cleanly to `X251.7 Y269.7`.
+  - **QGL + Adaptive Rapid Mesh:** QGL converged to **`0.0061 mm`** (`4/5` retries); adaptive rapid scan meshed `17×16` over `[13, 15] -> [140, 140]`.
+  - **Touch & Go 11-tap Zero Check (Mainline `EddyTap`):** at `X137.9 Y137.9`, **middle 7 of 11 touches agreed within `4 µm` (`0.004 mm`)**! Applied `+0.111 mm` zero check + `+0.004 mm` nozzle growth (`0.0881 mm / 100 °C`) = **`+0.116 mm`** total Z offset (`+0.000 mm` saved babystep).
+  - **Prime Blob:** probed corner (`+0.230 mm` from mesh), dropped cleanly at `X495 Y1` + wipe line, printed test cube cleanly to completion.
 
 ---
 
