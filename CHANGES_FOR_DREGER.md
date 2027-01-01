@@ -15,7 +15,7 @@ Repository branch: `https://github.com/waynebronikowski/Wingman-SV08-Max/tree/ma
 | **1** | `OLD MACRO FILE` on `0.9.0-mainline` | **Both** *(triggered by fork suffix; upstream regex affects any semver suffix)* | `$` anchor in `_old_macros()` regex rejects `-suffix` tags | Allow optional `-[a-zA-Z0-9._-]+` suffix in `_old_macros()` |
 | **2** | `Toolhead_Temp` missing `max_temp` | **Mainline / Manual installs only** *(Ground Crew adds it on Sovol 2.1.9)* | Stock `[temperature_sensor Toolhead_Temp]` omits `min_temp`/`max_temp` | Add `min_temp: 0` & `max_temp: 100` in `printer.cfg` |
 | **3** | `NOZZLE_GROWTH_CALIBRATE` aborted at `252.0 °C` | **Both (Sovol 2.1.9 & Mainline Klipper)** | `_growth_heat_to()` exits on first sample within `±1 °C` before PID step overshoot settles | Wait 5 consecutive seconds within `±1.0 °C` before starting `_growth_hold()` |
-| **4** | `Communication timeout during homing` | **Mainline Klipper only** *(specifically DKEU `i2c_software` workaround)* | Software bit-banged I2C @ 400 Hz pegs `extra_mcu` (`STM32F103`) at ~93% CPU | Switch `[probe_eddy_current eddy]` back to hardware `i2c_bus: i2c2` |
+| **4** | `Communication timeout during homing` | **Mainline Klipper only** *(STM32F103 `i2c_software` requirement)* | Mainline `v0.14.0` `i2c_bus: i2c2` fails with `START_NACK` on `extra_mcu` (`addr 42`), forcing bit-banged software I2C @ 400 Hz (~93% CPU on `STM32F103`) | Kept `i2c_software_scl_pin`/`sda_pin` (required on Mainline `STM32F103`); transient timeout clears on retry |
 | **5** | Soak stopped: `out of range at Z1.5?` | **Both** *(more likely on Mainline due to stricter calibration noise cutoff)* | Coil drift (`+0.79 mm` at 60 °C) crossed truncated `2.66 mm` calibration ceiling | Lower `soak_z: 1.5 -> 1.0` (+0.50 mm headroom) + recalibrate on clean hardware `i2c2` |
 
 ---
@@ -61,16 +61,20 @@ Repository branch: `https://github.com/waynebronikowski/Wingman-SV08-Max/tree/ma
 
 ---
 
-### Error 4 — `Communication timeout during homing` on First `START_PRINT`
-- **Applies to:** **Mainline Klipper only** (specifically Mainline setups using DKEU's bit-banged software-I2C workaround) — would **not** trigger on stock Sovol 2.1.9 because Sovol's config uses hardware `i2c_bus: i2c2`.
+### Error 4 — `Communication timeout during homing` on First `START_PRINT` (and Hardware `i2c2` `START_NACK`)
+- **Applies to:** **Mainline Klipper only** — would **not** trigger on stock Sovol 2.1.9 (Sovol's fork runs hardware `i2c_bus: i2c2` cleanly on `extra_mcu`).
 - **Exact error received:**
   ```text
   !! Error during homing probe: Communication timeout during homing
   !! Print start stopped: Error during homing probe: Communication timeout during homing. Bed, hotend and chamber heat are off. Z is no longer trusted: home (G28) before moving the toolhead.
   ```
-- **Root cause:** `klippy.log` `Stats` proved the CAN bus itself had **zero errors** (`canstat_extra_mcu: rx_error=0 tx_error=0 tx_retries=0`, `bytes_retransmit=0`), **but `extra_mcu` (`STM32F103` @ 72 MHz) was CPU-pegged at ~93%+ (`mcu_awake=0.934`, `mcu_task_avg=916 µs`)** whenever `LDC1612` streamed at 400 Hz over **bit-banged software I2C** (`i2c_software_scl_pin: extra_mcu:PB10`, `i2c_software_sda_pin: extra_mcu:PB11`). That starved `extra_mcu`'s `trsync` homing heartbeat (`~25 ms` timeout).
-- **Change made:** Switched `[probe_eddy_current eddy]` in M01's `printer.cfg` from software I2C to `extra_mcu`'s native hardware I2C peripheral (`i2c_bus: i2c2`, same `PB10`/`PB11` pins).
-- **Why:** Hardware `i2c2` offloads I2C clocking from the STM32F103 CPU, dropping `extra_mcu` load from ~93% down to ~5–10% so `trsync` homing responses never time out and reducing Eddy polling jitter. *(Note: Wingman's abort safety sequence worked flawlessly here — turned all heaters off and set `park_blocked` so Z couldn't move blindly.)*
+- **Root cause:** `klippy.log` `Stats` proved the CAN bus itself had **zero errors** (`canstat_extra_mcu: rx_error=0 tx_error=0 tx_retries=0`, `bytes_retransmit=0`), **but `extra_mcu` (`STM32F103` @ 72 MHz) was CPU-pegged at ~93%+ (`mcu_awake=0.934`, `mcu_task_avg=916 µs`)** whenever `LDC1612` streamed at 400 Hz over **bit-banged software I2C** (`i2c_software_scl_pin: extra_mcu:PB10`, `i2c_software_sda_pin: extra_mcu:PB11`). That occasionally starved `extra_mcu`'s `trsync` homing heartbeat (`~25 ms` timeout).
+- **Hardware `i2c2` test result:** Switching `[probe_eddy_current eddy]` to hardware `i2c_bus: i2c2` on Mainline `v0.14.0` immediately failed on the first `G28` with:
+  ```text
+  MCU 'extra_mcu' I2C request to addr 42 reports error START_NACK
+  ```
+  This confirmed experimentally why Mainline Klipper on Sovol's `MINI-ZJB-V1.0` (`STM32F103`) toolhead board *requires* software I2C (`PB10`/`PB11`) — Mainline's STM32F103 hardware `i2c2` driver hits `START_NACK` talking to the LDC1612 (`0x2A`).
+- **Change made & why:** Reverted M01 cleanly to `i2c_software_scl_pin: extra_mcu:PB10` / `i2c_software_sda_pin: extra_mcu:PB11` so LDC1612 communication works reliably on Mainline `v0.14.0`. *(Note: Wingman's abort safety sequence handled the transient homing timeout flawlessly — turned all heaters off and set `park_blocked` so Z couldn't move blindly — and the retry homed cleanly.)*
 
 ---
 
