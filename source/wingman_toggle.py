@@ -71,7 +71,7 @@ def check_safe_to_switch():
     if ext_t > 0 or bed_t > 0:
         raise SystemExit(
             f"REFUSED: heaters active (extruder target={ext_t:.0f}C, bed target={bed_t:.0f}C). "
-            "Run COOLDOWN first."
+            "Run UK_COOLDOWN (or TURN_OFF_HEATERS) first."
         )
 
 

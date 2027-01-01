@@ -50,6 +50,17 @@ WINGMAN FOR SV08 MAX: SOURCES AND CREDITS
 5. Needed on the printer, not included
    Klipper (GNU GPLv3), Moonraker, Mainsail, Sovol's own software.
 
+6. Unofficial Mainline Klipper (v0.14.0+) Beta Port
+   Maintained by Wayne Bronikowski at
+     github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial
+   Brian Dreger has not tested this Mainline Klipper port and does not support
+   Mainline installations. Modifications and additions (Mainline EddyTap
+   adapter in source/sv08max_print.py, source/SV08Max_Print_Mainline.cfg,
+   source/SV08Max_Macros_Mainline.cfg, source/wingman_toggle.py,
+   source/UK_Macros.cfg, MAINLINE_PORT.md, CHANGES_FOR_DREGER.md, and
+   GEMINI_INSTALL_FORMULA.md) are released under the GNU GPLv3 (code/configs)
+   and CC BY 4.0 (documentation), preserving all upstream copyrights.
+
 Not affiliated with Sovol, Rat Rig, Klipper or Mainsail.
 
 The full license text is in LICENSE.txt.

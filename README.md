@@ -1,11 +1,24 @@
+> [!WARNING]
+> **UNOFFICIAL BETA — Mainline Klipper (`v0.14.0+`) Port by Wayne Bronikowski**
+>
+> This repository (**`Wingman-SV08-Max-Mainline-Unofficial`**) is an **unofficial community beta port** of Brian Dreger's [Wingman-SV08-Max](https://github.com/brianadreger/Wingman-SV08-Max) adapted for **Mainline Klipper (`v0.14.0+`)**.
+>
+> - **Brian Dreger has NOT tested this Mainline Klipper version** and is staying on Sovol's version of Klipper (`2.1.9`) for now.
+> - **Please do NOT contact Brian Dreger or open Mainline issues on his repository.**
+> - Direct all Mainline Klipper questions, bug reports, and feedback to **Wayne Bronikowski** in **[this repository's Issues](https://github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial/issues)**.
+> - Looking for the **official Sovol `2.1.9` version** with Ground Crew? Use **[brianadreger/Wingman-SV08-Max](https://github.com/brianadreger/Wingman-SV08-Max)**.
+> - **Config comment tags:** Anything from **Brian Dreger's Tuning Guide** is commented as **`# DTG`**, and anything from this **Unofficial Klipper** port/setup is marked as **`# UK`**.
+
 <p align="center">
   <img src="images/banner.webp" alt="Wingman for the Sovol SV08 Max. You focus on what to print. Wingman takes care of the details." width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/brianadreger/Wingman-SV08-Max/releases/latest/download/Wingman-SV08-Max.zip"><b>Download</b></a> &nbsp;·&nbsp;
-  <a href="#get-it"><b>Get started</b></a> &nbsp;·&nbsp;
-  <a href="docs/Wingman_SV08_Max_Guide.pdf"><b>Full guide</b></a>
+  <a href="GEMINI_INSTALL_FORMULA.md"><b>Gemini Install Formula (Stock → Mainline → Wingman)</b></a> &nbsp;·&nbsp;
+  <a href="MAINLINE_PORT.md"><b>Mainline Port Notes</b></a> &nbsp;·&nbsp;
+  <a href="CHANGES_FOR_DREGER.md"><b>Changelog &amp; Field Notes</b></a> &nbsp;·&nbsp;
+  <a href="source/UK_Macros.cfg"><b>UK Heatsoak &amp; Cooldown</b></a> &nbsp;·&nbsp;
+  <a href="docs/Wingman_SV08_Max_Guide.pdf"><b>Original Guide</b></a>
 </p>
 
 ## Press print. Skip the babystepping.
@@ -141,7 +154,21 @@ A bad sensor, a lost heater or touches that don't agree stop the start with the 
 
 <sub>Compared with the configuration files Sovol publishes on GitHub. Your printer's may differ.</sub>
 
-## Get it
+## Get it (Mainline Klipper Beta)
+
+> [!IMPORTANT]
+> **This branch is for Mainline Klipper (`v0.14.0+`) on the Sovol SV08 Max.** `GroundCrew.html` is for Sovol software `2.1.9` only — if you are staying on stock Sovol `2.1.9`, please use Brian Dreger's official release at **[brianadreger/Wingman-SV08-Max](https://github.com/brianadreger/Wingman-SV08-Max)**.
+
+- **Complete AI-guided migration (Stock Sovol → Mainline Klipper `v0.14.0+` → Wingman Mainline):** Follow **[GEMINI_INSTALL_FORMULA.md](GEMINI_INSTALL_FORMULA.md)** — includes a copy-paste prompt for Gemini / Antigravity that backs up your printer, flashes all MCUs in the right order, asks whether you want to apply **Brian Dreger's SV08 Max tuning (`# DTG`)** or leave your existing tuning untouched, installs Wingman `0.9.0-mainline` with a one-click **`WINGMAN_ON` / `WINGMAN_OFF` / `WINGMAN_STATUS`** toggle, and walks you through supervised Eddy + EddyTap + `NOZZLE_GROWTH_CALIBRATE` setup.
+- **Technical diff & Mainline architecture:** See **[MAINLINE_PORT.md](MAINLINE_PORT.md)** and **[CHANGES_FOR_DREGER.md](CHANGES_FOR_DREGER.md)**.
+- **Optional companion macros (`source/UK_Macros.cfg`):** Adds **`UK_HEATSOAK`** (zero-motion `+1 °C / 30 s` gentle bed ramp, safe for drying filament spools on the bed and running two SV08 Maxes on a 15 A circuit) and **`UK_COOLDOWN`**.
+- **Config comment tags used across this port:**
+  - `# DTG` — anything from **Brian Dreger's Tuning Guide**
+  - `# UK` — anything from this **Unofficial Klipper** port/setup (Wayne Bronikowski's custom settings & macros)
+
+---
+
+### Original Sovol `2.1.9` Overview *(for reference — use [brianadreger/Wingman-SV08-Max](https://github.com/brianadreger/Wingman-SV08-Max) for official Sovol `2.1.9`)*
 
 **You need** an SV08 Max with Sovol's original parts and Sovol software **2.1.9**, a computer with a browser, and PrusaSlicer or OrcaSlicer. For PrusaSlicer the profiles are included. For OrcaSlicer the [guide](docs/Wingman_SV08_Max_Guide.pdf) has the steps (6.5); we haven't tested that one ourselves yet.
 
@@ -198,13 +225,14 @@ Want to know how it all works, with the measurements behind it? It's all in the 
 
 ## Questions and problems
 
-Open an [issue](https://github.com/brianadreger/Wingman-SV08-Max/issues) with what you were printing, what `SVMAX_SETTINGS` prints in the console, and a photo if it is about the first layer. Please don't post your whole `klippy.log`: it contains your printer's configuration and board IDs.
+- **For this unofficial Mainline Klipper Beta port:** Open an [issue in this repository](https://github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial/issues) (addressed to **Wayne Bronikowski**) with what you were printing, what `SVMAX_SETTINGS` prints in the console, and a photo if it is about the first layer. Please don't post your whole `klippy.log`: it contains your printer's configuration and board IDs.
+- **Please do NOT ask Brian Dreger for Mainline Klipper help.** For official Sovol `2.1.9` Wingman issues only, use [brianadreger/Wingman-SV08-Max/issues](https://github.com/brianadreger/Wingman-SV08-Max/issues).
 
 ## Who made it
 
-- **Brian Dreger:** the idea, the printer and its hardware, the decisions, and every test on the real machine
-- **Astra** (ChatGPT, OpenAI): independent quality assurance. She reviewed the code, the safety checks, the tests and the documents, reported what was wrong, and checked the fixes again
-- **Claude** (Anthropic): the Klipper modules, Ground Crew, the simulations and the documents
+- **Brian Dreger:** original creator of Wingman for the SV08 Max — the idea, the hardware testing, the design decisions, and the 1,100+ hour Sovol `2.1.9` tuning guide
+- **Astra** (ChatGPT, OpenAI) & **Claude** (Anthropic): original QA, Klipper modules, Ground Crew, simulations, and documentation
+- **Wayne Bronikowski** *(with Gemini / Antigravity)*: maintainer of this **unofficial Mainline Klipper (`v0.14.0+`) beta port**, `WINGMAN_ON` / `WINGMAN_OFF` toggle, `UK_HEATSOAK` / `UK_COOLDOWN` companion macros, OrcaSlicer live testing, and the `GEMINI_INSTALL_FORMULA.md` migration guide
 
 ## Built on
 
