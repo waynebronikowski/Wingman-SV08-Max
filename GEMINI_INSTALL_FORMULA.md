@@ -66,7 +66,7 @@ Ask the user:
 2. **Display hardware:** Do you have an **HDMI KlipperScreen** attached (keep `KlipperScreen.service` enabled), or only the stock Sovol touchscreen / headless?
 3. **Nozzle & temperatures:** What nozzle size is installed (`0.4 mm` or `0.6 mm`)? Prefer Wingman's default **`nozzle_touch_temp: 130 °C`** or `150 °C`? Do you print **ABS/ASA** (`heater_bed max_power: 0.8`) or **PLA/PETG only** (`0.65`)?
 4. **Chamber heater (`hot_mcu`):** Is Sovol's chamber heater plugged into the CAN bus? If yes, do you also have the `100K 3950` outlet thermistor on `TBOX2` and printed recirculation pipe installed to enable `SV08Max_Chamber.cfg` now, or flash `hot_mcu` only and leave chamber control disabled for later?
-5. **Companion `UK_Macros.cfg` (`# UK`):** Do you want to install **`UK_HEATSOAK`** (zero-motion `+1 °C / 30 s` gentle bed ramp — safe for drying filament spools on the bed & running two Maxes on a 15 A circuit) and **`UK_COOLDOWN`**? *(Optionally also add `PRESENT_TOOLHEAD` at `X251 Y24 Z200`?)*
+5. **Companion `UK_Macros.cfg` (`# UK`):** Do you want to install **`source/UK_Macros.cfg`**, which adds **`UK_HEATSOAK`** (zero-motion `+1 °C / 30 s` gentle bed ramp — safe for drying filament spools on the bed & running two Maxes on a 15 A circuit), **`UK_COOLDOWN`** (safe timer cancel + heaters/fans off), and **`UK_PRESENT_TOOLHEAD`** (parks toolhead front-center at `X251 Y24 Z200` for loading filament, manually cleaning the nozzle, and maintenance)?
 6. **System timezone:** What IANA timezone should we set on the printer (e.g., `America/Denver`, `America/New_York`, `Europe/London`) so Wingman CSV logs match local time?
 
 ---
@@ -250,8 +250,8 @@ Clone or fetch files from `https://github.com/waynebronikowski/Wingman-SV08-Max-
    - `DEX3D/mode_base.cfg`: clean non-Wingman Mainline fallback macros accepting the **exact same** OrcaSlicer `START_PRINT` parameters so toggling `WINGMAN_OFF` never requires changing slicer profiles!
    - `active_mode.cfg`: `[include ./Wingman/mode_wingman.cfg]`
    - `Wingman_Toggle.cfg`: defines `[gcode_shell_command _wingman_on/_off/_status]` and `WINGMAN_ON`, `WINGMAN_OFF`, `WINGMAN_STATUS`.
-   - `My_Macros.cfg`: shared `[force_move]`, `[respond]`, `clear_plr` (`command: true`), `SAVE_LAST_FILE`, `clear_last_file`, `QUERY_PROBE` stub (silences Mainsail/OrcaSlicer errors on Mainline `[probe_eddy_current]`), plus optional `PRESENT_TOOLHEAD` (`X251 Y24 Z200`, `# UK`) if user requested it.
-   - **If user opted in to `UK_Macros.cfg` (Question 5):** copy `source/UK_Macros.cfg` → `~/printer_data/config/UK_Macros.cfg` and include it in `printer.cfg` under a `# UK` comment line.
+   - `My_Macros.cfg`: shared `[force_move]`, `[respond]`, `clear_plr` (`command: true`), `SAVE_LAST_FILE`, `clear_last_file`, and `QUERY_PROBE` stub (silences Mainsail/OrcaSlicer errors on Mainline `[probe_eddy_current]`).
+   - **If user opted in to `UK_Macros.cfg` (Question 5):** copy `source/UK_Macros.cfg` → `~/printer_data/config/UK_Macros.cfg` (provides `UK_HEATSOAK`, `UK_COOLDOWN`, and `UK_PRESENT_TOOLHEAD`) and include it in `printer.cfg` under a `# UK` comment line.
 3. **Update includes at the top of `printer.cfg`:**
    Replace `[include Macro.cfg]` with:
    ```ini
@@ -341,39 +341,9 @@ Clone or fetch files from `https://github.com/waynebronikowski/Wingman-SV08-Max-
 
 ---
 
-## Optional Snippet: `PRESENT_TOOLHEAD` (`# UK`)
+## Companion `UK_Macros.cfg` Summary (`# UK`)
 
-If you want a standalone front-center maintenance park macro in `My_Macros.cfg` (`X251 Y24 Z200`):
-
-```ini
-# UK
-[gcode_macro PRESENT_TOOLHEAD]
-description: Park toolhead at front-center for maintenance (X251 Y24 Z200) # UK
-gcode:
-    {% if printer.print_stats.state == "printing" %}
-      RESPOND TYPE=error MSG="PRESENT_TOOLHEAD blocked while printing!"
-    {% else %}
-      {% set x = params.X|default(251)|float %}
-      {% set y = params.Y|default(24)|float %}
-      {% set z = params.Z|default(200)|float %}
-      {% set speed = (params.SPEED|default(60)|float) * 60 %}
-      {% set max_z = printer.toolhead.axis_maximum.z|float - 5 %}
-      {% if z > max_z %}{% set z = max_z %}{% endif %}
-      {% if "xyz" not in printer.toolhead.homed_axes %}
-        M117 Homing...
-        G28
-      {% endif %}
-      SAVE_GCODE_STATE NAME=present_toolhead_state
-      G90
-      {% if printer.toolhead.position.z < z %}
-        G0 Z{z} F900
-        G0 X{x} Y{y} F{speed}
-      {% else %}
-        G0 X{x} Y{y} F{speed}
-        G0 Z{z} F900
-      {% endif %}
-      M400
-      RESTORE_GCODE_STATE NAME=present_toolhead_state
-      M117 Toolhead presented
-    {% endif %}
-```
+When installed in Phase 5, [`source/UK_Macros.cfg`](source/UK_Macros.cfg) provides three standalone `# UK` utility macros:
+- **`UK_HEATSOAK`** — Zero-motion stepped bed heat-soak popup (`TPU 50 °C`, `PLA 60 °C`, `PETG 80 °C`, `ABS/ASA 100 °C`, `+1 °C / 30 s` + 10-min soak); safe for drying filament spools on the bed and sharing a 15 A circuit across two SV08 Maxes.
+- **`UK_COOLDOWN`** — Cancels any active `UK_HEATSOAK` ramp/soak timer and turns off all heaters and part cooling fans.
+- **`UK_PRESENT_TOOLHEAD`** — Parks the toolhead front-center at `X251 Y24 Z200` (overridable via `X=`, `Y=`, `Z=`, `SPEED=`) for loading filament, manually cleaning/swapping the nozzle, and maintenance (blocked while printing; lifts Z before XY travel when below target height).

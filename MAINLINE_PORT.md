@@ -22,5 +22,5 @@ This `mainline-klipper` branch adapts Brian Dreger's **Wingman-SV08-Max (`v0.9.0
 - **`source/SV08Max_Print_Mainline.cfg`**: Mainline `0.9.0-mainline` config (`touch_xy`, `zero_fix_max: 0.50`, `soak_z: 1.0`, `UK_HEATSOAK` auto-cancel hook in `START_PRINT`).
 - **`source/SV08Max_Macros_Mainline.cfg`**: Mainline macro file (removes Sovol-only `M9928` `G28` wrapper, `Z_OFFSET_CALIBRATION`, `PGP=0`, and `RUN_PROBE_VIR_CONTACT`; uses Mainline silicone-pad `CLEAN_NOZZLE`).
 - **`source/wingman_toggle.py`**: Atomic `WINGMAN_ON` / `WINGMAN_OFF` / `WINGMAN_STATUS` mode switcher (replaces Ground Crew on Mainline; refuses while printing or hot; preserves `printer.cfg` and `SAVE_CONFIG` across toggles).
-- **`source/UK_Macros.cfg`**: Optional companion zero-motion stepped bed heat-soak (`UK_HEATSOAK`, `+1 °C / 30 s`) and **`UK_COOLDOWN`** macros (`# UK`).
+- **`source/UK_Macros.cfg`**: Optional companion `# UK` utility macros — zero-motion stepped bed heat-soak (`UK_HEATSOAK`, `+1 °C / 30 s`), **`UK_COOLDOWN`**, and **`UK_PRESENT_TOOLHEAD`** (`X251 Y24 Z200` for filament loading, manual nozzle cleaning, and maintenance).
 - **`GEMINI_INSTALL_FORMULA.md`**: Complete end-to-end Stock Sovol → Mainline Klipper → Wingman Mainline AI installation formula with an interactive opt-in prompt for Brian Dreger's SV08 Max tuning (`# DTG`).

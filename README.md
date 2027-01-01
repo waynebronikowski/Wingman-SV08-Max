@@ -17,7 +17,7 @@
   <a href="GEMINI_INSTALL_FORMULA.md"><b>Gemini Install Formula (Stock → Mainline → Wingman)</b></a> &nbsp;·&nbsp;
   <a href="MAINLINE_PORT.md"><b>Mainline Port Notes</b></a> &nbsp;·&nbsp;
   <a href="CHANGES_FOR_DREGER.md"><b>Changelog &amp; Field Notes</b></a> &nbsp;·&nbsp;
-  <a href="source/UK_Macros.cfg"><b>UK Heatsoak &amp; Cooldown</b></a> &nbsp;·&nbsp;
+  <a href="source/UK_Macros.cfg"><b>UK Companion Macros</b></a> &nbsp;·&nbsp;
   <a href="docs/Wingman_SV08_Max_Guide.pdf"><b>Original Guide</b></a>
 </p>
 
@@ -161,10 +161,19 @@ A bad sensor, a lost heater or touches that don't agree stop the start with the 
 
 - **Complete AI-guided migration (Stock Sovol → Mainline Klipper `v0.14.0+` → Wingman Mainline):** Follow **[GEMINI_INSTALL_FORMULA.md](GEMINI_INSTALL_FORMULA.md)** — includes a copy-paste prompt for Gemini / Antigravity that backs up your printer, flashes all MCUs in the right order, asks whether you want to apply **Brian Dreger's SV08 Max tuning (`# DTG`)** or leave your existing tuning untouched, installs Wingman `0.9.0-mainline` with a one-click **`WINGMAN_ON` / `WINGMAN_OFF` / `WINGMAN_STATUS`** toggle, and walks you through supervised Eddy + EddyTap + `NOZZLE_GROWTH_CALIBRATE` setup.
 - **Technical diff & Mainline architecture:** See **[MAINLINE_PORT.md](MAINLINE_PORT.md)** and **[CHANGES_FOR_DREGER.md](CHANGES_FOR_DREGER.md)**.
-- **Optional companion macros (`source/UK_Macros.cfg`):** Adds **`UK_HEATSOAK`** (zero-motion `+1 °C / 30 s` gentle bed ramp, safe for drying filament spools on the bed and running two SV08 Maxes on a 15 A circuit) and **`UK_COOLDOWN`**.
 - **Config comment tags used across this port:**
   - `# DTG` — anything from **Brian Dreger's Tuning Guide**
   - `# UK` — anything from this **Unofficial Klipper** port/setup (Wayne Bronikowski's custom settings & macros)
+
+### Companion UK Macros (`source/UK_Macros.cfg`, `# UK`)
+
+Optional utility macros included in **[`source/UK_Macros.cfg`](source/UK_Macros.cfg)** that work cleanly alongside Wingman (and standalone on any Klipper printer):
+
+| Macro | What it does |
+|---|---|
+| **`UK_HEATSOAK`** | Opens a zero-motion Mainsail popup (`TPU 50 °C`, `PLA 60 °C`, `PETG 80 °C`, `ABS/ASA 100 °C`) that ramps the 500×500 mm bed slowly (`+1 °C` every `30 s`) and holds for 10 minutes. Zero homing/motion makes it safe when drying filament spools directly on the bed; the slow ramp reduces thermal shock, keeps average bed draw low (~395 W) so two SV08 Maxes can share a 15 A circuit, and auto-cancels whenever a print starts. |
+| **`UK_COOLDOWN`** | Immediately cancels any active `UK_HEATSOAK` ramp/soak timer, shuts off all heaters (`TURN_OFF_HEATERS`), and turns off the part cooling fan (`M107`) so no background timer can turn the bed back on later. |
+| **`UK_PRESENT_TOOLHEAD`** | Parks the toolhead at front-center (`X251 Y24 Z200` by default; optional `X`, `Y`, `Z`, `SPEED` parameters) for loading/unloading filament, manually cleaning or swapping the nozzle, and general toolhead maintenance. Blocked while printing, auto-homes if needed, and lifts Z before XY travel when below target height. |
 
 ---
 
@@ -232,7 +241,7 @@ Want to know how it all works, with the measurements behind it? It's all in the 
 
 - **Brian Dreger:** original creator of Wingman for the SV08 Max — the idea, the hardware testing, the design decisions, and the 1,100+ hour Sovol `2.1.9` tuning guide
 - **Astra** (ChatGPT, OpenAI) & **Claude** (Anthropic): original QA, Klipper modules, Ground Crew, simulations, and documentation
-- **Wayne Bronikowski** *(with Gemini / Antigravity)*: maintainer of this **unofficial Mainline Klipper (`v0.14.0+`) beta port**, `WINGMAN_ON` / `WINGMAN_OFF` toggle, `UK_HEATSOAK` / `UK_COOLDOWN` companion macros, OrcaSlicer live testing, and the `GEMINI_INSTALL_FORMULA.md` migration guide
+- **Wayne Bronikowski** *(with Gemini / Antigravity)*: maintainer of this **unofficial Mainline Klipper (`v0.14.0+`) beta port**, `WINGMAN_ON` / `WINGMAN_OFF` toggle, `UK_HEATSOAK` / `UK_COOLDOWN` / `UK_PRESENT_TOOLHEAD` companion macros, OrcaSlicer live testing, and the `GEMINI_INSTALL_FORMULA.md` migration guide
 
 ## Built on
 

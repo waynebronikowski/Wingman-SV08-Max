@@ -151,9 +151,9 @@ Shared across both `WINGMAN_ON` and `WINGMAN_OFF` modes (and standardized across
 - **What it does:** Immediately cancels any active `_UK_HEATSOAK_RAMP` timer, turns off all heaters (`TURN_OFF_HEATERS`), turns off part cooling fans (`M107`), and updates display status.
 - **Why:** Single-click safe abort/cooldown button accessible from both the Mainsail dashboard and the `UK_HEATSOAK` popup footer without risking a delayed ramp timer turning the bed back on later.
 
-### C. Optional `PRESENT_TOOLHEAD` (`X251 Y24 Z200`, in personal `My_Macros.cfg`)
-- **What it does:** Blocks itself while printing, homes if needed, lifts Z first if below 200 mm, and parks the toolhead front-center at `X251 Y24 Z200` for easy nozzle cleaning / maintenance.
-- **Why:** Convenient standalone replacement for DKEU's maintenance park macro without needing DKEU installed, with a higher `Z=200 mm` working clearance.
+### C. `UK_PRESENT_TOOLHEAD` (`X251 Y24 Z200`, in `source/UK_Macros.cfg`)
+- **What it does:** Blocks itself while printing, auto-homes if needed, lifts Z first when below target height, and parks the toolhead front-center at `X251 Y24 Z200` (customizable `X`/`Y`/`Z`/`SPEED`) for loading filament, manually cleaning or swapping the nozzle, and general maintenance.
+- **Why:** Convenient standalone toolhead-park macro consistent across all three SV08 Maxes with a comfortable `Z=200 mm` working clearance.
 
 ---
 
