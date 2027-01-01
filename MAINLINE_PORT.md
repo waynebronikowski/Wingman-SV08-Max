@@ -2,7 +2,7 @@
 
 > [!WARNING]
 > **Unofficial Beta Mainline Klipper Port by Wayne Bronikowski.**
-> Brian Dreger has **NOT** tested this Mainline version and is staying on Sovol's Klipper (`2.1.9`) for now. Please direct all Mainline Klipper questions and bug reports to **Wayne Bronikowski** in [this repository's Issues](https://github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial/issues), not to Brian Dreger.
+> Brian Dreger has **NOT** tested this Mainline version and is staying on Sovol's Klipper (`2.1.9`) for now. Please direct all Mainline Klipper questions and bug reports to **Wayne Bronikowski** in [this repository's Issues](https://github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial/issues) or via **Discord: `dex3d_prints`**, not to Brian Dreger.
 > **Config comment tags:** Anything from **Brian Dreger's Tuning Guide** is commented as **`# DTG`**, and anything from this **Unofficial Klipper** port/setup is marked as **`# UK`**.
 
 This `mainline-klipper` branch adapts Brian Dreger's **Wingman-SV08-Max (`v0.9.0`)** to run natively on **Mainline Klipper `v0.14.0+`** with zero modifications to Klipper core files.

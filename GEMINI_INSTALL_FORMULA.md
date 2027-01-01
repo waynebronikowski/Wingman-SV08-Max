@@ -5,7 +5,7 @@
 >
 > This installation formula is part of **[Wingman-SV08-Max-Mainline-Unofficial](https://github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial)**, an unofficial community beta port of Brian Dreger's [Wingman-SV08-Max](https://github.com/brianadreger/Wingman-SV08-Max).
 > - **Brian Dreger has NOT tested Mainline Klipper** and is staying on Sovol's version of Klipper (`2.1.9`).
-> - Direct all Mainline questions and bug reports to **Wayne Bronikowski** in [this repository's Issues](https://github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial/issues) — **not** to Brian Dreger.
+> - Direct all Mainline questions and bug reports to **Wayne Bronikowski** in [this repository's Issues](https://github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial/issues) or via **Discord: `dex3d_prints`** — **not** to Brian Dreger.
 > - **Config comment tags:** Anything from **Brian Dreger's Tuning Guide** is commented as **`# DTG`**, and anything from this **Unofficial Klipper** port/setup is marked as **`# UK`**.
 > - **Safety:** Flashing MCUs and calibrating probes carries hardware risk. Stay near your printer's Emergency Stop during all Phase 6 live tests.
 

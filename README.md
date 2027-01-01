@@ -5,7 +5,7 @@
 >
 > - **Brian Dreger has NOT tested this Mainline Klipper version** and is staying on Sovol's version of Klipper (`2.1.9`) for now.
 > - **Please do NOT contact Brian Dreger or open Mainline issues on his repository.**
-> - Direct all Mainline Klipper questions, bug reports, and feedback to **Wayne Bronikowski** in **[this repository's Issues](https://github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial/issues)**.
+> - Direct all Mainline Klipper questions, bug reports, and feedback to **Wayne Bronikowski** in **[this repository's Issues](https://github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial/issues)** or contact me via **Discord: `dex3d_prints`**.
 > - Looking for the **official Sovol `2.1.9` version** with Ground Crew? Use **[brianadreger/Wingman-SV08-Max](https://github.com/brianadreger/Wingman-SV08-Max)**.
 > - **Config comment tags:** Anything from **Brian Dreger's Tuning Guide** is commented as **`# DTG`**, and anything from this **Unofficial Klipper** port/setup is marked as **`# UK`**.
 
@@ -234,7 +234,7 @@ Want to know how it all works, with the measurements behind it? It's all in the 
 
 ## Questions and problems
 
-- **For this unofficial Mainline Klipper Beta port:** Open an [issue in this repository](https://github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial/issues) (addressed to **Wayne Bronikowski**) with what you were printing, what `SVMAX_SETTINGS` prints in the console, and a photo if it is about the first layer. Please don't post your whole `klippy.log`: it contains your printer's configuration and board IDs.
+- **For this unofficial Mainline Klipper Beta port:** Open an [issue in this repository](https://github.com/waynebronikowski/Wingman-SV08-Max-Mainline-Unofficial/issues) (addressed to **Wayne Bronikowski**) or contact me via **Discord: `dex3d_prints`**. Include what you were printing, what `SVMAX_SETTINGS` prints in the console, and a photo if it is about the first layer. Please don't post your whole `klippy.log`: it contains your printer's configuration and board IDs.
 - **Please do NOT ask Brian Dreger for Mainline Klipper help.** For official Sovol `2.1.9` Wingman issues only, use [brianadreger/Wingman-SV08-Max/issues](https://github.com/brianadreger/Wingman-SV08-Max/issues).
 
 ## Who made it
