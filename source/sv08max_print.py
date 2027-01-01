@@ -75,7 +75,7 @@
 import collections, glob, hashlib, json, logging, math, os, random, re
 import subprocess, sys, time
 
-VERSION = '0.9.0'
+VERSION = '0.9.0-mainline'
 TICK = 1.0                 # session log and toolhead watch period, s
 PRINT_STATES = ('printing', 'paused')
 
@@ -309,7 +309,8 @@ MESH_PROFILE = 'bed_mesh default'
 # Sovol 2.1.9): elsewhere the same name could mean something else.
 FOLLOW_MIN, FOLLOW_MAX = 0.002, 0.01
 FOLLOW_FILES = (
-    'babab824dcf173e25ec2b4a13cc789e1fa0b23f438822f8e43c4f819034d9357',)
+    'babab824dcf173e25ec2b4a13cc789e1fa0b23f438822f8e43c4f819034d9357',
+    '8fd78574bf991035086a36f17c22886bff09c45a525ce4fe359db6f7c044ea60',)
 
 
 def _median(vals):
@@ -611,6 +612,10 @@ class SV08Print:
             raise config.error("sv08max_print: nozzle_growth_stock must be 0 "
                                "(off) or 0.01-0.3 mm per 100 C")
         self.touch_temp = config.getfloat('nozzle_touch_temp', 130., above=0.)
+        self.touch_xy = config.getfloatlist('touch_xy', None, count=2)
+        self.zero_fix_max = config.getfloat('zero_fix_max', 0., minval=0.,
+                                            maxval=1.0)
+        self.touch_req_spot = None
         # Zero is internal_endstop_offset (0.2 mm) above the point where the
         # 130 C nozzle stopped on the sheet. That room covers how far the
         # touch presses in and the nozzle's growth up to about this
@@ -872,8 +877,8 @@ class SV08Print:
                        None)
         with open(path, 'rb') as f:
             if hashlib.sha256(f.read()).hexdigest() not in FOLLOW_FILES:
-                return ("bed_mesh.py is not the one of Sovol 2.1.9, with which "
-                        "this was checked")
+                return ("bed_mesh.py does not match a verified Sovol 2.1.9 or "
+                        "Mainline v0.14.0 release")
         return None
 
     def _startup_notes(self, eventtime):
@@ -942,7 +947,7 @@ class SV08Print:
         # are plain numbers and start at 0.9.0, the P belongs to those before.
         version = str(got.get('version', ''))
         number = [int(n) for n in re.findall(r'\d+', version)]
-        if re.match(r'\d+\.\d+\.\d+$', version) or number >= [2, 15]:
+        if re.match(r'\d+\.\d+\.\d+(-[a-zA-Z0-9._-]+)?$', version) or number >= [2, 15]:
             return None
         return ("OLD MACRO FILE: the macros loaded are %s, from before the "
                 "files were renamed, and do not work with sv08max_print %s. "
@@ -1905,10 +1910,13 @@ class SV08Print:
         if not clean:
             self._run(["CLEAN_NOZZLE"])
         self._handoff_guard(gcmd, job, clean)
-        self._wrap_contact()       # record only the touch-off's contacts
-        self._run(["SET_GCODE_OFFSET Z=0",
-                   "Z_OFFSET_CALIBRATION METHOD=force_overlay BED_TEMP=%.1f "
-                   "EXTRUDER_TEMP=%.1f" % (job['bed'], self.touch_temp)])
+        if self._has_mainline_tap():
+            self._mainline_touch_off(gcmd, job)
+        else:
+            self._wrap_contact()       # record only the touch-off's contacts
+            self._run(["SET_GCODE_OFFSET Z=0",
+                       "Z_OFFSET_CALIBRATION METHOD=force_overlay BED_TEMP=%.1f "
+                       "EXTRUDER_TEMP=%.1f" % (job['bed'], self.touch_temp)])
         self._touch_done(gcmd)
         self._checkpoint(gcmd, "after the touch-off")
         # Sovol's gantry leveling and Z home, then the mesh
@@ -2322,9 +2330,7 @@ class SV08Print:
 
     def _touch_center(self):
         """Centre for the touch spot rotation: Sovol's configured
-        endstop_xy_position. The firmware installed on this printer moves
-        its live spot by a random +-10 mm at each Klipper start, so the
-        live attribute is not used as the centre."""
+        endstop_xy_position, or touch_xy / (250, 251) on Mainline Klipper."""
         st = self._status('configfile', self.reactor.monotonic())
         v = st.get('settings', {}).get('z_offset_calibration', {}).get(
             'endstop_xy_position')
@@ -2333,7 +2339,11 @@ class SV08Print:
                 v = [float(x) for x in v.split(',')]
             return float(v[0]), float(v[1])
         except (TypeError, ValueError, IndexError):
-            return self.touch_base
+            if self.touch_base is not None:
+                return self.touch_base
+            if self.touch_xy is not None:
+                return float(self.touch_xy[0]), float(self.touch_xy[1])
+            return (250., 251.)
 
     def _touch_prep(self, gcmd):
         """Ask Sovol's touch-off for this print's spot, and remember the
@@ -2344,12 +2354,40 @@ class SV08Print:
         self.touch_spot = None
         self.touch_seen = []
         self._snap_cal()
+        self.touch_req_spot = None
         if self.zoc is not None and self.touch_radius > 0.:
             spot = self._random_spot()
             if spot is not None:
                 self.zoc.endstop_x_pos, self.zoc.endstop_y_pos = spot
                 gcmd.respond_info("Touch-off spot requested: X%.1f Y%.1f"
                                   % spot)
+        elif self._has_mainline_tap():
+            spot = (self._random_spot() if self.touch_radius > 0.
+                    else self._touch_center())
+            self.touch_req_spot = spot or self._touch_center()
+            if self.touch_req_spot is not None:
+                gcmd.respond_info("Touch-off spot requested: X%.1f Y%.1f"
+                                  % self.touch_req_spot)
+
+    def _mainline_touch_off(self, gcmd, job):
+        """Mainline Klipper v0.14.0 native EddyTap touch-off at the rotated
+        touch spot (replaces Sovol's Z_OFFSET_CALIBRATION)."""
+        self._run(["SET_GCODE_OFFSET Z=0"])
+        spot = self.touch_req_spot or self._touch_center()
+        self._move_z(5., spot)
+        self._zero_settle(gcmd, job)
+        self.z_doubt = True
+        try:
+            pos1 = self._tap_once(gcmd, retract_dist=4.0)
+            self.touch_seen.append(pos1)
+            pos2 = self._tap_once(gcmd, retract_dist=4.0)
+            self.touch_seen.append(pos2)
+            if abs(pos2[2] - pos1[2]) > 0.025:
+                pos3 = self._tap_once(gcmd, retract_dist=4.0)
+                self.touch_seen.append(pos3)
+        finally:
+            self.z_doubt = False
+        self.printer.lookup_object('gcode_move').reset_last_position()
 
     def _snap_cal(self):
         """Once per print start, before the first step that touches."""
@@ -2417,7 +2455,12 @@ class SV08Print:
             # Sovol resets its Z reference after the first contact, so the
             # first value is on another scale; the check touches after it
             # are comparable (Astra, P2.7.3).
-            if len(zs) > 1:
+            if self._has_mainline_tap() and len(zs) > 1:
+                msg = ("Touch-off (Mainline EddyTap) at X%.1f Y%.1f: %d "
+                       "taps %s (last two differ by %.4f mm)"
+                       % (x, y, len(zs), ", ".join("%.4f" % v for v in zs),
+                          abs(zs[-1] - zs[-2])))
+            elif len(zs) > 1:
                 checks = zs[1:]
                 msg = ("Touch-off at X%.1f Y%.1f: first touch %.4f (before "
                        "Sovol resets Z), then %d check%s %s%s"
@@ -2557,10 +2600,15 @@ class SV08Print:
         scv = self.toolhead.get_status(
             self.reactor.monotonic()).get('square_corner_velocity', 5.)
         try:
+            mesh_cmd = (
+                "BED_MESH_CALIBRATE_BASE ADAPTIVE=1 ADAPTIVE_MARGIN=%.1f "
+                "METHOD=rapid_scan" % (margin,)
+                if self._has_mainline_tap() else
+                "BED_MESH_CALIBRATE_BASE ADAPTIVE=1 ADAPTIVE_MARGIN=%.1f "
+                "PGP=0 METHOD=rapid_scan" % (margin,))
             self._run([
                 "SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY=1",
-                "BED_MESH_CALIBRATE_BASE ADAPTIVE=1 ADAPTIVE_MARGIN=%.1f "
-                "PGP=0 METHOD=rapid_scan" % (margin,)])
+                mesh_cmd])
         finally:
             if pm is not None:
                 pm.zero_ref_pos = saved_ref
@@ -2634,10 +2682,15 @@ class SV08Print:
             return
         job = self.job or {}
         why = spot = None
-        room = getattr(self.zoc, 'internal_endstop_offset', None)
-        if not hasattr(self.eddy, 'run_contact_probe'):
+        mainline_tap = self._has_mainline_tap()
+        room = 0.0 if mainline_tap else getattr(self.zoc,
+                                                'internal_endstop_offset', None)
+        fix_limit = (self.zero_fix_max if self.zero_fix_max > 0. else
+                     (0.50 if mainline_tap else ZERO_FIX_MAX))
+        if not self._has_contact_probe():
             why = "no contact probe"
-        elif type(room) not in (int, float) or not 0.05 <= -room <= 1.:
+        elif (not mainline_tap and
+              (type(room) not in (int, float) or not 0.05 <= -room <= 1.)):
             why = "no usable internal_endstop_offset in [z_offset_calibration]"
         else:
             try:
@@ -2694,12 +2747,16 @@ class SV08Print:
         x, y = self.toolhead.get_position()[:2]
         mesh_z = float(self.bed_mesh.z_mesh.calc_z(x, y))
         average = sum(middle) / len(middle)
-        fix = average - (mesh_z + room)
+        coef = self._growth_coef() if mainline_tap else 0.
+        growth_shift = (coef * (self.growth_zero - self.touch_temp) / 100.
+                        if (mainline_tap and coef > 0.) else 0.)
+        fix = (average - (mesh_z + room)) + growth_shift
         data = ("zero check data: X%.2f Y%.2f stops %s average %.5f spread "
-                "%.4f walk %+.4f mesh %+.5f room %.3f correction %+.5f board "
-                "%.1f C" % (x, y, " ".join("%.4f" % v for v in stops), average,
-                            spread, walk, mesh_z, room, fix,
-                            self._board_temp()))
+                "%.4f walk %+.4f mesh %+.5f room %.3f growth_shift %+.5f "
+                "correction %+.5f board %.1f C"
+                % (x, y, " ".join("%.4f" % v for v in stops), average,
+                   spread, walk, mesh_z, room, growth_shift, fix,
+                   self._board_temp()))
         logging.info("sv08max_print: %s", data)
         self.log.mark(data)
         # A steady trend, or scatter? Take the trend out and look again
@@ -2717,25 +2774,38 @@ class SV08Print:
                 "Zero check: %s, twice. Clean the nozzle tip and the sheet, "
                 "then start again. zero_check_required: False prints anyway"
                 % (bad,))
-        if not abs(fix) <= ZERO_FIX_MAX + EPS:      # NaN lands here too
+        if not abs(fix) <= fix_limit + EPS:         # NaN lands here too
             raise gcmd.error(
                 "Zero check: the nozzle touches the bed %.3f mm %s than the "
                 "probe says (limit %.2f). Clean the nozzle tip and the sheet, "
                 "then start again"
-                % (abs(fix), "lower" if fix < 0. else "higher", ZERO_FIX_MAX))
+                % (abs(fix), "lower" if fix < 0. else "higher", fix_limit))
         self.zero_fix = fix
-        self.zero_from = 'stop'
-        # Only now, from the very touches that passed every check above, and
-        # never a reason to touch again (Astra, cc4)
-        try:
-            contact = (self._contact_set(stops, recs) if good else
-                       {'why': "the touches are not reliable"})
-            self._contact_apply(gcmd, contact, mesh_z, fix)
-        except Exception as e:          # never in the way of a print start
-            logging.exception("sv08max_print: zero from the contact")
-            self.zero_fix, self.zero_from = fix, 'stop'
-            self._report("!! Print zero the OLD way: an error, see klippy.log "
-                         "(%s)" % (e,))
+        if mainline_tap:
+            self.zero_from = 'contact'
+            if coef <= 0.:
+                gcmd.respond_info(
+                    "Print zero from Mainline EddyTap contact (nozzle growth "
+                    "not calibrated yet; run NOZZLE_GROWTH_CALIBRATE to add "
+                    "thermal expansion compensation)")
+            else:
+                gcmd.respond_info(
+                    "Print zero from Mainline EddyTap contact: %+.3f mm "
+                    "(includes %+.3f mm growth %.0f->%.0f C)"
+                    % (fix, growth_shift, self.touch_temp, self.growth_zero))
+        else:
+            self.zero_from = 'stop'
+            # Only now, from the very touches that passed every check above, and
+            # never a reason to touch again (Astra, cc4)
+            try:
+                contact = (self._contact_set(stops, recs) if good else
+                           {'why': "the touches are not reliable"})
+                self._contact_apply(gcmd, contact, mesh_z, fix)
+            except Exception as e:          # never in the way of a print start
+                logging.exception("sv08max_print: zero from the contact")
+                self.zero_fix, self.zero_from = fix, 'stop'
+                self._report("!! Print zero the OLD way: an error, see "
+                             "klippy.log (%s)" % (e,))
         msg = ("Zero check after the mesh at X%.1f Y%.1f: %d touches, the "
                "middle %d within %.0f um. The print's zero was %.3f mm too "
                "%s; corrected"
@@ -2770,6 +2840,18 @@ class SV08Print:
         let go before anything is judged."""
         self._touch_guard(gcmd, job, "during the zero check")
         self.z_doubt = True               # until the nozzle is up again
+        if self._has_mainline_tap():
+            pos = self._tap_once(gcmd, retract_dist=ZERO_LIFT)
+            if self.printer.is_shutdown():
+                raise gcmd.error("Klipper shut down during a touch of the zero "
+                                 "check")
+            if not self._homed(self.reactor.monotonic()):
+                raise gcmd.error("The toolhead lost its home position during a "
+                                 "touch of the zero check")
+            if not math.isfinite(float(pos[2])):
+                raise gcmd.error("A nozzle touch gave no valid height")
+            self.z_doubt = False
+            return float(pos[2])
         rec = {'on': True, 'raw': [], 'motors': None, 'time': None,
                'speed': None, 'begins': 0, 'ends': 0, 'why': None,
                'lost': None}
@@ -3497,28 +3579,69 @@ class SV08Print:
                 "G1 Z%.3f F600" % (z,), "M400",
                 "RESTORE_GCODE_STATE NAME=_svmax_move MOVE=0"]
 
+    def _has_mainline_tap(self):
+        return bool(self.eddy is not None
+                    and hasattr(self.eddy, 'eddy_tap_session')
+                    and not hasattr(self.eddy, 'run_contact_probe'))
+
+    def _has_contact_probe(self):
+        return bool(self.eddy is not None
+                    and (hasattr(self.eddy, 'run_contact_probe')
+                         or hasattr(self.eddy, 'eddy_tap_session')))
+
+    def _probe_is_calibrated(self, now):
+        if self.probe is None:
+            return False
+        if self.probe.get_status(now).get('is_calibrated', False):
+            return True
+        cal = getattr(self.eddy, 'calibration', None)
+        freqs = getattr(cal, 'cal_freqs', None)
+        return bool(freqs is not None and len(freqs) > 2)
+
+    def _tap_once(self, gcmd, retract_dist=2.0):
+        """Perform a single native Mainline Klipper EddyTap probe and return
+        (x, y, z_contact). EddyTap retracts automatically by retract_dist."""
+        params = {
+            'METHOD': 'tap',
+            'SAMPLES': '1',
+            'SAMPLE_RETRACT_DIST': '%.3f' % (retract_dist,),
+        }
+        tap_cmd = self.gcode.create_gcode_command('PROBE', 'PROBE', params)
+        session = self.eddy.eddy_tap_session.start_probe_session(tap_cmd)
+        try:
+            session.run_probe(tap_cmd)
+            res = session.pull_probed_results()[0]
+        finally:
+            session.end_probe_session()
+        self.toolhead.wait_moves()
+        return (float(res[0]), float(res[1]), float(res[2]))
+
     def _touch_values(self, gcmd, count, before=None, after=None):
         """Nozzle touches at the current XY; returns every contact Z. Uses
-        Sovol's virtual contact (the same one its touch-off uses). before()
-        runs ahead of every touch and after() between a touch and its lift;
-        both may raise to stop."""
-        run = getattr(self.eddy, 'run_contact_probe', None)
-        if run is None:
+        Mainline EddyTap or Sovol's virtual contact. before() runs ahead of
+        every touch and after() between a touch and its lift; both may raise
+        to stop."""
+        if not self._has_contact_probe():
             return None
+        mainline_tap = self._has_mainline_tap()
+        run = None if mainline_tap else getattr(self.eddy, 'run_contact_probe',
+                                                None)
         zs = []
         for i in range(count):
             if self.printer.is_shutdown():
                 raise gcmd.error("Klipper shut down; touches stopped")
             if before is not None:
                 before()
-            pos = run(gcmd)
+            pos = (self._tap_once(gcmd, retract_dist=2.0) if mainline_tap
+                   else run(gcmd))
             if not math.isfinite(float(pos[2])):
                 raise gcmd.error("A nozzle touch gave no valid height")
             zs.append(float(pos[2]))
             if after is not None:
                 after()
-            self.toolhead.manual_move([None, None, pos[2] + 2.], 5.)
-            self.toolhead.wait_moves()
+            if not mainline_tap:
+                self.toolhead.manual_move([None, None, pos[2] + 2.], 5.)
+                self.toolhead.wait_moves()
         return zs
 
     def _touch_median(self, gcmd, count):
@@ -3714,8 +3837,8 @@ class SV08Print:
         judge were accepted on the soak's word, so it is cleaned again.
         Changes no offset, mesh or Z reference. Any fault raises, and
         _abort turns the heat off."""
-        if not hasattr(self.eddy, 'run_contact_probe'):
-            raise gcmd.error("The touch check needs Sovol's virtual contact "
+        if not self._has_contact_probe():
+            raise gcmd.error("The touch check needs a contact probe "
                              "(soak_touch_check: False prints without it)")
         self._set_phase('touch_check')
         gap = self.check_gap * 60.
@@ -4199,8 +4322,9 @@ class SV08Print:
         settle = gcmd.get_int('SETTLE', GROWTH_SETTLE, minval=0, maxval=10)
         if high - low < 60.:
             raise gcmd.error("HIGH must be at least 60 C above LOW")
-        if self.eddy is None or not hasattr(self.eddy, 'run_contact_probe'):
-            raise gcmd.error("No contact probe (Sovol virtual contact) found")
+        if not self._has_contact_probe():
+            raise gcmd.error("No contact probe (EddyTap or Sovol virtual "
+                             "contact) found")
         if self._printing(self.reactor.monotonic()) or self.job is not None:
             raise gcmd.error("Not during a print")
         gcmd.respond_info(
@@ -4210,7 +4334,7 @@ class SV08Print:
             "About 15 minutes. Filament unloaded and ooze purged first "
             "(INSTALL.txt); keep the bed temperature steady (off is fine)."
             % (settle, count, low, high, low, high, tol, retries))
-        bx, by = self.touch_base or (250., 251.)
+        bx, by = self._touch_center() or (250., 251.)
         pheaters = self.printer.lookup_object('heaters')
         ext = pheaters.lookup_heater('extruder')
         sets = []
@@ -4484,12 +4608,12 @@ class SV08Print:
                              "calibration")
         if self._status('manual_probe', now).get('is_active'):
             raise gcmd.error("Finish the manual probe calibration first")
-        if (self.eddy is None or not hasattr(self.eddy, 'run_contact_probe')
+        if (not self._has_contact_probe()
                 or not hasattr(self.probe, 'add_client')
                 or not hasattr(self.probe, 'get_offsets')):
-            raise gcmd.error("Needs Sovol's eddy probe (contact and data "
-                             "stream)")
-        if not self.probe.get_status(now).get('is_calibrated', False):
+            raise gcmd.error("Needs an eddy probe with contact and data "
+                             "stream")
+        if not self._probe_is_calibrated(now):
             # G28 would then calibrate it first, with a made-up Z and a new
             # table (Astra, P2.9.0).
             raise gcmd.error("The eddy probe is not calibrated: home (G28) "
@@ -5680,7 +5804,17 @@ class SV08Print:
             lines.append("  toolhead board (%s): NO VALID READING: %s" % (
                 self.toolhead_obj, self.toolhead_problem or "unknown"))
         offset = getattr(self.zoc, 'internal_endstop_offset', None)
-        if offset is not None:
+        if self._has_mainline_tap():
+            fix_limit = self.zero_fix_max if self.zero_fix_max > 0. else 0.50
+            cx, cy = self._touch_center()
+            lines.append("  print zero: Mainline EddyTap native TapBestFit "
+                         "contact (limit %.2f mm)" % (fix_limit,))
+            lines.append("  print head warmed before the zero: %s" % (
+                "yes, at most %.0f extra min (head_warm)" % (self.head_max,)
+                if self.head_warm else "no"))
+            lines.append("  touch-off center (touch_xy): X%.1f Y%.1f"
+                         % (cx, cy))
+        elif offset is not None:
             lines.append("  print zero: %s" % (
                 "from the contact itself (zero_from_contact)"
                 if self.zero_contact else "0.2 mm above the stop, as Sovol"))
